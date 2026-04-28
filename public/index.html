@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM Spend</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2d3250;
+    --text: #e2e8f0;
+    --muted: #8892a4;
+    --accent: #6366f1;
+    --accent2: #a855f7;
+    --green: #10b981;
+    --red: #f43f5e;
+    --yellow: #f59e0b;
+    --claude: #6366f1;
+    --codex: #10b981;
+    --radius: 10px;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px;
+  }
+
+  h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+  h2 { font-size: 1rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+    flex-wrap: wrap;
+  }
+
+  /* ── Controls ── */
+  .controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+
+  .btn-group { display: flex; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
+  .btn-group button {
+    background: var(--surface);
+    color: var(--muted);
+    border: none;
+    padding: 7px 14px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .btn-group button.active { background: var(--accent); color: #fff; }
+  .btn-group button:hover:not(.active) { background: var(--surface2); color: var(--text); }
+
+  .pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    transition: all 0.15s;
+    user-select: none;
+  }
+  .pill.active { border-color: var(--accent); color: var(--text); }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .pill.claude .dot { background: var(--claude); }
+  .pill.codex .dot { background: var(--codex); }
+  .pill.claude.active { background: #1e1f3a; }
+  .pill.codex.active { background: #0d2520; }
+
+  /* ── Stats row ── */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .stat-card .label { font-size: 0.75rem; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-card .value { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+  .stat-card .sub { font-size: 0.75rem; color: var(--muted); margin-top: 3px; }
+  .stat-card .value.up { color: var(--red); }
+  .stat-card .value.down { color: var(--green); }
+
+  /* ── Charts ── */
+  .charts {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 900px) { .charts { grid-template-columns: 1fr; } }
+
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+  .chart-card h2 { margin-bottom: 16px; }
+  .chart-wrap { position: relative; height: 260px; }
+
+  /* ── Model breakdown table ── */
+  .models-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+  .models-section h2 { margin-bottom: 16px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  thead th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  tbody td { padding: 9px 8px; border-bottom: 1px solid var(--border); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: var(--surface2); }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+  }
+  .badge.claude { background: #1e1f3a; color: var(--claude); }
+  .badge.codex { background: #0d2520; color: var(--codex); }
+  .cost-bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .cost-bar { height: 4px; border-radius: 2px; background: var(--accent); min-width: 2px; transition: width 0.3s; }
+
+  /* ── Model aliases editor ── */
+  .aliases-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+  .aliases-section h2 { margin-bottom: 4px; }
+  .aliases-desc { font-size: 0.8rem; color: var(--muted); margin-bottom: 16px; }
+
+  .alias-list { display: flex; flex-direction: column; gap: 8px; }
+  .alias-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .alias-row input {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 10px;
+    color: var(--text);
+    font-size: 0.85rem;
+  }
+  .alias-row input:focus { outline: none; border-color: var(--accent); }
+  .alias-row .arrow { color: var(--muted); font-size: 0.9rem; flex-shrink: 0; }
+  .icon-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 6px;
+    padding: 6px 9px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: all 0.15s;
+  }
+  .icon-btn:hover { background: var(--surface2); color: var(--text); }
+  .icon-btn.danger:hover { background: #2a1020; color: var(--red); border-color: var(--red); }
+
+  .aliases-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .btn {
+    padding: 7px 16px;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    border: none;
+    transition: opacity 0.15s;
+  }
+  .btn:hover { opacity: 0.85; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-ghost { background: var(--surface2); color: var(--text); }
+
+  /* ── Misc ── */
+  .error-banner {
+    background: #2a1020;
+    border: 1px solid #5a1030;
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    font-size: 0.83rem;
+    color: var(--red);
+    margin-bottom: 16px;
+    display: none;
+  }
+  .error-banner.show { display: block; }
+
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+  .spinner.show { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .tab-indicator {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .tab-indicator .dot-sm { width: 6px; height: 6px; border-radius: 50%; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>LLM Spend</h1>
+  <div class="tab-indicator">
+    <span class="dot-sm" style="background:var(--claude)"></span><span>Claude Code</span>
+    <span style="margin-left:8px" class="dot-sm" style="background:var(--codex)"></span><span>Codex</span>
+  </div>
+  <div class="header-right">
+    <div class="spinner" id="spinner"></div>
+    <div class="pill claude active" id="pill-claude" onclick="toggleProvider('claude')">
+      <span class="dot"></span> Claude
+    </div>
+    <div class="pill codex" id="pill-codex" onclick="toggleProvider('codex')">
+      <span class="dot"></span> Codex
+    </div>
+  </div>
+</div>
+
+<div class="error-banner" id="error-banner"></div>
+
+<div class="controls">
+  <div class="btn-group" id="range-group">
+    <button onclick="setRange(7)" data-range="7">7d</button>
+    <button onclick="setRange(30)" data-range="30" class="active">30d</button>
+    <button onclick="setRange(90)" data-range="90">90d</button>
+    <button onclick="setRange(0)" data-range="0">All</button>
+  </div>
+  <div class="btn-group" id="metric-group">
+    <button onclick="setMetric('cost')" data-metric="cost" class="active">Cost $</button>
+    <button onclick="setMetric('tokens')" data-metric="tokens">Tokens</button>
+  </div>
+</div>
+
+<div class="stats" id="stats-row">
+  <div class="stat-card"><div class="label">Period Total</div><div class="value" id="stat-total">—</div><div class="sub" id="stat-total-sub"></div></div>
+  <div class="stat-card"><div class="label">Daily Avg</div><div class="value" id="stat-avg">—</div><div class="sub" id="stat-avg-sub"></div></div>
+  <div class="stat-card"><div class="label">Peak Day</div><div class="value" id="stat-peak">—</div><div class="sub" id="stat-peak-date"></div></div>
+  <div class="stat-card"><div class="label">7d Trend</div><div class="value" id="stat-trend">—</div><div class="sub">vs prev 7d</div></div>
+</div>
+
+<div class="charts">
+  <div class="chart-card">
+    <h2>Daily Spend</h2>
+    <div class="chart-wrap"><canvas id="dailyChart"></canvas></div>
+  </div>
+  <div class="chart-card">
+    <h2>By Model</h2>
+    <div class="chart-wrap"><canvas id="modelChart"></canvas></div>
+  </div>
+</div>
+
+<div class="models-section">
+  <h2>Model Breakdown</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Model</th>
+        <th>Provider</th>
+        <th>Input</th>
+        <th>Output</th>
+        <th>Cache Read</th>
+        <th>Cost</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="model-table-body"></tbody>
+  </table>
+</div>
+
+<div class="aliases-section">
+  <h2>Model Aliases</h2>
+  <p class="aliases-desc">Map model names to canonical pricing identifiers. e.g. <code>codex-auto-review</code> → <code>gpt-5.5</code></p>
+  <div class="alias-list" id="alias-list"></div>
+  <div class="aliases-actions">
+    <button class="btn btn-ghost" onclick="addAliasRow()">+ Add alias</button>
+    <button class="btn btn-primary" onclick="saveAliases()">Save &amp; reload</button>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let state = {
+  days: [],
+  config: null,
+  range: 30,
+  metric: 'cost',
+  providers: { claude: true, codex: false },
+};
+
+let dailyChart = null;
+let modelChart = null;
+
+// ── Init ───────────────────────────────────────────────────────────────────
+async function init() {
+  await loadConfig();
+  await loadData();
+  renderAliases();
+}
+
+async function loadConfig() {
+  const r = await fetch('/api/config');
+  state.config = await r.json();
+  // Sync provider pills with config
+  state.providers.codex = state.config.providers?.codex?.enabled ?? false;
+  syncProviderPills();
+}
+
+async function loadData() {
+  showSpinner(true);
+  clearError();
+
+  const providerFilter = (() => {
+    const c = state.providers.claude, d = state.providers.codex;
+    if (c && d) return 'all';
+    if (c) return 'claude';
+    if (d) return 'codex';
+    return 'none';
+  })();
+
+  if (providerFilter === 'none') {
+    state.days = [];
+    render();
+    showSpinner(false);
+    return;
+  }
+
+  try {
+    let url = `/api/usage?provider=${providerFilter}`;
+    const r = await fetch(url);
+    const data = await r.json();
+    state.days = data.days || [];
+
+    if (data.errors?.length) {
+      showError(data.errors.map(e => `${e.provider}: ${e.error}`).join(' | '));
+    }
+
+    render();
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    showSpinner(false);
+  }
+}
+
+// ── Filter days by range ───────────────────────────────────────────────────
+function filteredDays() {
+  if (state.range === 0) return state.days;
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - state.range);
+  const cutStr = cutoff.toISOString().slice(0, 10);
+  return state.days.filter(d => d.date >= cutStr);
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+function render() {
+  const days = filteredDays();
+  renderStats(days);
+  renderDailyChart(days);
+  renderModelChart(days);
+  renderModelTable(days);
+}
+
+function fmt$(n) { return '$' + n.toFixed(2); }
+function fmtK(n) { return n >= 1e6 ? (n/1e6).toFixed(1)+'M' : n >= 1e3 ? (n/1e3).toFixed(0)+'K' : String(n); }
+
+function renderStats(days) {
+  if (!days.length) {
+    ['stat-total','stat-avg','stat-peak','stat-trend'].forEach(id => document.getElementById(id).textContent = '—');
+    return;
+  }
+
+  const total = days.reduce((s, d) => s + d.totalCost, 0);
+  const avg = total / days.length;
+  const peak = days.reduce((best, d) => d.totalCost > best.totalCost ? d : best, days[0]);
+
+  document.getElementById('stat-total').textContent = fmt$(total);
+  document.getElementById('stat-total-sub').textContent = `${days.length} days`;
+  document.getElementById('stat-avg').textContent = fmt$(avg);
+  document.getElementById('stat-avg-sub').textContent = 'per active day';
+  document.getElementById('stat-peak').textContent = fmt$(peak.totalCost);
+  document.getElementById('stat-peak-date').textContent = peak.date;
+
+  // 7d trend
+  const all = state.days;
+  if (all.length >= 2) {
+    const now = new Date();
+    const d7 = dateStr(now, -7);
+    const d14 = dateStr(now, -14);
+    const recent = all.filter(d => d.date >= d7).reduce((s, d) => s + d.totalCost, 0);
+    const prev = all.filter(d => d.date >= d14 && d.date < d7).reduce((s, d) => s + d.totalCost, 0);
+    const trendEl = document.getElementById('stat-trend');
+    if (prev === 0) {
+      trendEl.textContent = '—';
+      trendEl.className = 'value';
+    } else {
+      const pct = ((recent - prev) / prev) * 100;
+      trendEl.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(0) + '%';
+      trendEl.className = 'value ' + (pct > 0 ? 'up' : 'down');
+    }
+  }
+}
+
+function dateStr(base, offsetDays) {
+  const d = new Date(base);
+  d.setDate(d.getDate() + offsetDays);
+  return d.toISOString().slice(0, 10);
+}
+
+// palette for models
+const PALETTE = [
+  '#6366f1','#a855f7','#10b981','#f59e0b','#f43f5e',
+  '#06b6d4','#84cc16','#fb923c','#e879f9','#2dd4bf',
+  '#facc15','#60a5fa','#f87171','#34d399','#c084fc',
+];
+function modelColor(name, idx) {
+  // Deterministic color by name hash
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) & 0x7fffffff;
+  return PALETTE[h % PALETTE.length];
+}
+
+function aggregateByModel(days) {
+  const byModel = {};
+  for (const day of days) {
+    for (const m of (day.models || [])) {
+      if (!byModel[m.modelName]) {
+        byModel[m.modelName] = { modelName: m.modelName, provider: m.provider, cost: 0, inputTokens: 0, outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0 };
+      }
+      byModel[m.modelName].cost += m.cost;
+      byModel[m.modelName].inputTokens += m.inputTokens;
+      byModel[m.modelName].outputTokens += m.outputTokens;
+      byModel[m.modelName].cacheCreationTokens += m.cacheCreationTokens;
+      byModel[m.modelName].cacheReadTokens += m.cacheReadTokens;
+    }
+  }
+  return Object.values(byModel).sort((a, b) => b.cost - a.cost);
+}
+
+function renderDailyChart(days) {
+  const ctx = document.getElementById('dailyChart').getContext('2d');
+  const labels = days.map(d => d.date.slice(5)); // MM-DD
+  const isTokens = state.metric === 'tokens';
+
+  // Per-model stacked datasets
+  const allModels = [...new Set(days.flatMap(d => (d.models || []).map(m => m.modelName)))];
+  const datasets = allModels.map((model, i) => ({
+    label: model,
+    data: days.map(day => {
+      const m = (day.models || []).find(m => m.modelName === model);
+      if (!m) return 0;
+      return isTokens ? m.inputTokens + m.outputTokens : m.cost;
+    }),
+    backgroundColor: modelColor(model, i),
+    borderRadius: 3,
+    borderSkipped: false,
+  }));
+
+  // Moving average line
+  const totals = days.map(d => isTokens ? d.totalTokens : d.totalCost);
+  const ma7 = totals.map((_, i) => {
+    const slice = totals.slice(Math.max(0, i - 6), i + 1);
+    return slice.reduce((s, v) => s + v, 0) / slice.length;
+  });
+
+  if (dailyChart) dailyChart.destroy();
+  dailyChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        ...datasets,
+        {
+          type: 'line',
+          label: '7d avg',
+          data: ma7,
+          borderColor: 'rgba(255,255,255,0.35)',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0.4,
+          fill: false,
+          order: -1,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const v = ctx.parsed.y;
+              return ` ${ctx.dataset.label}: ${isTokens ? fmtK(v) : fmt$(v)}`;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          stacked: true,
+          ticks: { color: '#8892a4', maxTicksLimit: 10, font: { size: 11 } },
+          grid: { color: 'rgba(255,255,255,0.04)' },
+        },
+        y: {
+          stacked: true,
+          ticks: {
+            color: '#8892a4',
+            font: { size: 11 },
+            callback: v => isTokens ? fmtK(v) : '$' + v.toFixed(2),
+          },
+          grid: { color: 'rgba(255,255,255,0.06)' },
+        },
+      },
+    },
+  });
+}
+
+function renderModelChart(days) {
+  const ctx = document.getElementById('modelChart').getContext('2d');
+  const models = aggregateByModel(days);
+  const isTokens = state.metric === 'tokens';
+
+  const labels = models.map(m => m.modelName.replace('claude-', '').replace('-20', ' \''));
+  const data = models.map(m => isTokens ? m.inputTokens + m.outputTokens : m.cost);
+  const colors = models.map((m, i) => modelColor(m.modelName, i));
+
+  if (modelChart) modelChart.destroy();
+  modelChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data, backgroundColor: colors, borderWidth: 2, borderColor: '#1a1d27', hoverOffset: 6 }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '62%',
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            color: '#8892a4',
+            font: { size: 11 },
+            padding: 10,
+            boxWidth: 10,
+          },
+        },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const v = ctx.parsed;
+              const total = ctx.dataset.data.reduce((s, n) => s + n, 0);
+              const pct = total ? ((v / total) * 100).toFixed(1) : 0;
+              return ` ${isTokens ? fmtK(v) : fmt$(v)} (${pct}%)`;
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+function renderModelTable(days) {
+  const models = aggregateByModel(days);
+  const maxCost = models[0]?.cost || 1;
+  const tbody = document.getElementById('model-table-body');
+
+  if (!models.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:20px">No data</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = models.map(m => {
+    const barWidth = Math.round((m.cost / maxCost) * 100);
+    const providerClass = m.provider === 'codex' ? 'codex' : 'claude';
+    const safeModel = escHtml(m.modelName);
+    const safeProvider = escHtml(m.provider || 'claude');
+    const safeColor = escHtml(modelColor(m.modelName, 0));
+    return `<tr>
+      <td style="font-weight:500">${safeModel}</td>
+      <td><span class="badge ${providerClass}">${safeProvider}</span></td>
+      <td style="color:var(--muted)">${fmtK(m.inputTokens)}</td>
+      <td style="color:var(--muted)">${fmtK(m.outputTokens)}</td>
+      <td style="color:var(--muted)">${fmtK(m.cacheReadTokens)}</td>
+      <td>
+        <div class="cost-bar-wrap">
+          <span style="min-width:52px">${fmt$(m.cost)}</span>
+          <div class="cost-bar" style="width:${barWidth}px;background:${safeColor}"></div>
+        </div>
+      </td>
+      <td></td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Aliases editor ─────────────────────────────────────────────────────────
+function renderAliases() {
+  if (!state.config) return;
+  const aliases = state.config.modelAliases || {};
+  const list = document.getElementById('alias-list');
+  list.innerHTML = '';
+  for (const [from, to] of Object.entries(aliases)) {
+    list.appendChild(makeAliasRow(from, to));
+  }
+}
+
+function makeAliasRow(from = '', to = '') {
+  const row = document.createElement('div');
+  row.className = 'alias-row';
+  row.innerHTML = `
+    <input type="text" placeholder="original model name" value="${escHtml(from)}" class="alias-from">
+    <span class="arrow">→</span>
+    <input type="text" placeholder="pricing model name" value="${escHtml(to)}" class="alias-to">
+    <button class="icon-btn danger" onclick="this.closest('.alias-row').remove()">✕</button>
+  `;
+  return row;
+}
+
+function addAliasRow() {
+  document.getElementById('alias-list').appendChild(makeAliasRow());
+}
+
+async function saveAliases() {
+  const rows = document.querySelectorAll('.alias-row');
+  const aliases = {};
+  for (const row of rows) {
+    const from = row.querySelector('.alias-from').value.trim();
+    const to = row.querySelector('.alias-to').value.trim();
+    if (from && to) aliases[from] = to;
+  }
+
+  await fetch('/api/config/aliases', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ modelAliases: aliases }),
+  });
+
+  await loadConfig();
+  await loadData();
+}
+
+// ── Providers ──────────────────────────────────────────────────────────────
+function toggleProvider(p) {
+  state.providers[p] = !state.providers[p];
+  syncProviderPills();
+  loadData();
+}
+
+function syncProviderPills() {
+  document.getElementById('pill-claude').classList.toggle('active', state.providers.claude);
+  document.getElementById('pill-codex').classList.toggle('active', state.providers.codex);
+}
+
+// ── Range / metric ─────────────────────────────────────────────────────────
+function setRange(n) {
+  state.range = n;
+  document.querySelectorAll('#range-group button').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.range) === n);
+  });
+  render();
+}
+
+function setMetric(m) {
+  state.metric = m;
+  document.querySelectorAll('#metric-group button').forEach(b => {
+    b.classList.toggle('active', b.dataset.metric === m);
+  });
+  render();
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function showSpinner(v) { document.getElementById('spinner').classList.toggle('show', v); }
+function showError(msg) {
+  const el = document.getElementById('error-banner');
+  el.textContent = msg;
+  el.classList.add('show');
+}
+function clearError() { document.getElementById('error-banner').classList.remove('show'); }
+function escHtml(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+init();
+</script>
+</body>
+</html>

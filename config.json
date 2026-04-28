@@ -1,0 +1,53 @@
+{
+  "modelAliases": {
+    "codex-auto-review": "gpt-5.5",
+    "codex-mini-latest": "gpt-4o-mini"
+  },
+  "providers": {
+    "claude": {
+      "enabled": true,
+      "command": "npx ccusage daily --json"
+    },
+    "codex": {
+      "enabled": false,
+      "dataDir": "~/.codex",
+      "filePattern": "*.jsonl"
+    }
+  },
+  "pricing": {
+    "gpt-5.5": {
+      "input": 2,
+      "output": 8,
+      "cacheRead": 0.5,
+      "cacheWrite": 2,
+      "unit": 1000000
+    },
+    "gpt-4o": {
+      "input": 2.5,
+      "output": 10,
+      "cacheRead": 1.25,
+      "unit": 1000000
+    },
+    "gpt-4o-mini": {
+      "input": 0.15,
+      "output": 0.6,
+      "cacheRead": 0.075,
+      "unit": 1000000
+    },
+    "o1": {
+      "input": 15,
+      "output": 60,
+      "unit": 1000000
+    },
+    "o3": {
+      "input": 10,
+      "output": 40,
+      "unit": 1000000
+    },
+    "o4-mini": {
+      "input": 1.1,
+      "output": 4.4,
+      "unit": 1000000
+    }
+  }
+}
